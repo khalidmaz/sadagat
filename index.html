@@ -650,6 +650,14 @@
           ctx.fillStyle = '#1D232B'; ctx.font = 'bold 26px Tajawal, sans-serif'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
           ctx.fillText(line.text, W - 70, y);
           y += 58;
+        } else if (line.bar) {
+          ctx.fillStyle = '#1D232B'; ctx.font = 'bold 25px Tajawal, sans-serif'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
+          ctx.fillText(line.bar.label, W - 70, y);
+          ctx.fillStyle = '#0D8A5E'; ctx.font = '24px Tajawal, sans-serif'; ctx.textAlign = 'left'; ctx.direction = 'ltr';
+          ctx.fillText(line.bar.value, 70, y);
+          ctx.fillStyle = '#E8E1D5'; ctx.fillRect(70, y + 14, W - 140, 20);
+          ctx.fillStyle = '#15B87E'; const bw = Math.max(4, (W - 140) * line.bar.pct / 100); ctx.fillRect(W - 70 - bw, y + 14, bw, 20);
+          y += 72;
         } else {
           ctx.fillStyle = '#1D232B'; ctx.font = '25px Tajawal, sans-serif'; ctx.textAlign = 'right'; ctx.direction = 'rtl';
           ctx.fillText(line.right, W - 70, y);
@@ -693,6 +701,22 @@
       const list = c.transactions.length ? c.transactions.map(t => `• ${t.charity} (${t.project}): ${formatKWD(t.amount)} KWD (${t.date})`).join('\n') : 'لا توجد عمليات مسجلة.';
       await showPopup(`تفاصيل دورة #${(idx + 1).toLocaleString('en-US')}`, `الفترة: ${c.startDate} إلى ${c.endDate}\nالميزانية: ${formatKWD(c.budget)} KWD | المصروف: ${formatKWD(spent)} KWD\n\nالعمليات:\n${list}`);
     };
+    function chartLines(txs) {
+      const by = {};
+      txs.forEach(t => { by[t.charity] = (by[t.charity] || 0) + t.amount; });
+      let rows = Object.entries(by).sort((a, b) => b.at(1) - a.at(1));
+      if (rows.length === 0) return [];
+      if (rows.length > 10) {
+        const rest = rows.slice(9).reduce((s, r) => s + r.at(1), 0);
+        rows = [...rows.slice(0, 9), ['أخرى', rest]];
+      }
+      const max = rows.at(0).at(1) || 1;
+      const total = rows.reduce((s, r) => s + r.at(1), 0) || 1;
+      return [
+        { header: true, text: 'توزيع الصدقات حسب الجهات الخيرية' },
+        ...rows.map(r => ({ bar: { label: r.at(0), value: `${formatKWD(r.at(1))} KWD (${(r.at(1) / total * 100).toFixed(1)}%)`, pct: r.at(1) / max * 100 } }))
+      ];
+    }
     function cycleSummaryLines(c) {
       const topups = Array.isArray(c.topups) ? c.topups : [];
       const topSum = topups.reduce((s, t) => s + t.amount, 0);
@@ -720,6 +744,7 @@
       });
       lines.push({ header: true, text: `الإحصائيات الشاملة | عدد الدورات: ${indices.length}` });
       lines.push({ right: 'مجموع الصدقات الإجمالي للدورات المحددة', left: `${formatKWD(grand)} KWD` });
+      chartLines(indices.flatMap(idx => state.archive.at(idx).transactions)).forEach(l => lines.push(l));
       downloadTextAsPDF('تقرير أرشيف صدقات الوالد', lines, `sadaqah-archive-${getTodayISO()}.pdf`);
     };
     window.toggleSelectAllArchive = function() {
@@ -878,6 +903,7 @@
         ...cycleSummaryLines(state.currentCycle),
         { header: true, text: `الإحصائيات الشاملة | عدد العمليات: ${allTx.length}` },
         { right: 'مجموع الصدقات الإجمالي لكافة الفترات', left: `${formatKWD(totalAll)} KWD` },
+        ...chartLines(allTx),
         { header: true, text: 'سجل العمليات التفصيلي' },
         ...allTx.slice().reverse().map(t => ({ right: `${t.charity} — ${t.project} (${t.date})`, left: `${formatKWD(t.amount)} KWD` }))
       ];
